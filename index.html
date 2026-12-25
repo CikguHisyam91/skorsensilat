@@ -725,7 +725,7 @@ function kejSeniUI(){const c=kejCfg();
   modal(`<h2>🏟️ SISTEM KEJOHANAN</h2><p class="muted" style="margin-top:0;font-size:13px">Guna <b>PIN Ketua</b> yang sama seperti skrin Ketua Olahraga.</p>
    <label>URL Web App Sistem Kejohanan</label><input id="kjUrl" style="width:100%" value="${esc(c.url)}">
    <label>PIN Ketua</label><input id="kjPin" type="password" inputmode="numeric" style="width:100%" value="${esc(c.pin)}">
-   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" onclick="kejUji()">🔌 UJI SAMBUNGAN</button><button class="btn gold" onclick="kejSenarai()">📥 SENARAI KATEGORI SENI</button><button class="btn ok" onclick="kejHantarSemua()">🏟️ HANTAR SEMUA KEPUTUSAN DISAHKAN</button></div>
+   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" onclick="kejUji()">🔌 UJI SAMBUNGAN</button><button class="btn gold" onclick="kejSenarai()">📥 SENARAI KATEGORI SENI</button><button class="btn" onclick="kejSambungUI()">🔗 SAMBUNG KATEGORI SEDIA ADA</button><button class="btn ok" onclick="kejHantarSemua()">🏟️ HANTAR SEMUA KEPUTUSAN DISAHKAN</button></div>
    <div id="kjList" style="margin-top:12px"></div>
    ${kejGilir().length?`<p style="color:var(--bad);font-size:13px">⏳ ${kejGilir().length} keputusan menunggu dihantar (cuba semula setiap 30 saat).</p>`:''}`);
   const d=$('#modal>div');if(d)d.style.width='min(860px,100%)';}
@@ -807,6 +807,55 @@ async function sahPukal2(){
   }
   b.textContent=ok+' DISAHKAN'+(gagal?' · '+gagal+' GAGAL':'');toast(ok+' kategori disahkan'+(gagal?', '+gagal+' gagal':''),!!gagal);
 }
+/* ===== Sambung kategori yang dicipta sendiri kepada kategori Sistem Kejohanan ===== */
+let KSLOK=null;
+const kNorm=t=>String(t||'').toUpperCase().replace(/^\s*\d+[.)]\s*/,'').replace(/\b(BINTI|BIN|BT|BN|A\/L|A\/P)\b/g,' ').replace(/[^A-Z0-9]+/g,' ').trim();
+function kSkor(lok,q){const pl=kNorm(lok.pasukan),pq=kNorm(q.pasukan);let s=0;
+  if(pl&&pl===pq)s+=3;else if(pl&&pq&&(pl.includes(pq)||pq.includes(pl)))s+=2;
+  const tl=new Set(kNorm(lok.nama).split(' ').filter(w=>w.length>2)),tq=kNorm((q.ahli||[]).join(' ')||q.pasukan).split(' ').filter(w=>w.length>2);
+  s+=tq.filter(w=>tl.has(w)).length*1.5;if(String(lok.undian)===String(q.giliran))s+=.5;return s;}
+function kPadan(lok,K){const pas=[];lok.peserta.forEach(x=>K.peserta.forEach((q,i)=>pas.push({pid:x.id,i,s:kSkor(x,q)})));
+  pas.sort((a,b)=>b.s-a.s);const guna=new Set(),hasil={};pas.forEach(c=>{if(c.s<2||hasil[c.pid]!=null||guna.has(c.i))return;hasil[c.pid]=c.i;guna.add(c.i);});return hasil;}
+async function kejMuatSeni(){if(KEJSENI)return true;const box=$('#kjList');
+  let d;try{d=await kejApi('api_gel_seniSenarai',[kejCfg().pin]);}catch(e){box.innerHTML='<p style="color:var(--bad)">✘ '+esc(e.message)+'</p>';return false;}
+  if(!d||!d.ok){box.innerHTML='<p style="color:var(--bad)">✘ '+esc((d&&d.msg)||'Gagal')+'</p>';return false;}KEJSENI=d.kategori||[];return true;}
+async function kejSambungUI(){
+  if(!kejSimpanCfg())return;const box=$('#kjList');if(!kejCfg().pin){box.innerHTML='<p style="color:var(--bad)">✘ Isi PIN Ketua dahulu.</p>';return;}
+  box.innerHTML='<p class="muted">Memuatkan kategori Sistem Kejohanan...</p>';if(!await kejMuatSeni())return;
+  if(!KEJSENI.length){box.innerHTML='<p class="muted">Tiada kategori Seni yang sudah diundi dalam Sistem Kejohanan.</p>';return;}
+  const lok=(ST.meta.senarai||[]).filter(x=>!x.kej);
+  if(!lok.length){box.innerHTML='<p class="jok">✓ Semua kategori sudah disambungkan.</p>';return;}
+  box.innerHTML=`<div class="neu-in" style="padding:14px"><h3 style="margin-top:0">🔗 SAMBUNG KATEGORI SEDIA ADA</h3>
+   <div class="row"><div class="grow"><label>Kategori dalam sistem pemarkahan</label><select id="ksLok" style="width:100%" onchange="kejPetaRender(true)">${lok.map(x=>`<option value="${x.id}">${esc(x.nama)}${x.acara?' · '+esc(x.acara):''}</option>`).join('')}</select></div>
+   <div class="grow"><label>Kategori dalam Sistem Kejohanan</label><select id="ksKej" style="width:100%" onchange="kejPetaRender(false)">${KEJSENI.map((x,i)=>`<option value="${i}">${esc(x.acara+' • '+x.sub)} (${x.peserta.length})</option>`).join('')}</select></div></div>
+   <div id="ksPeta" style="margin-top:10px"></div></div>`;
+  kejPetaRender(true);
+}
+async function kejPetaRender(teka){
+  const id=$('#ksLok').value,box=$('#ksPeta');box.innerHTML='<p class="muted">Memadankan...</p>';
+  KSLOK=normKat(await DB.get('pub/kat/'+id),id);if(!KSLOK){box.innerHTML='';return;}
+  if(teka){let best=0,bs=-1;KEJSENI.forEach((K,i)=>{const h=kPadan(KSLOK,K);const n=Object.keys(h).length;const sc=n*10-Math.abs(K.peserta.length-KSLOK.peserta.length);if(sc>bs){bs=sc;best=i;}});$('#ksKej').value=String(best);}
+  const K=KEJSENI[+$('#ksKej').value];const h=kPadan(KSLOK,K);const n=Object.keys(h).length;
+  const dah=(ST.meta.senarai||[]).find(x=>x.kej===K.katId);
+  box.innerHTML=`${dah?`<p style="color:var(--bad);font-weight:700">⚠ Kategori Sistem Kejohanan ini sudah disambungkan kepada: ${esc(dah.nama)}</p>`:''}
+   <p style="font-size:13px;margin:0 0 6px"><b class="${n===KSLOK.peserta.length?'jok':'jx'}">${n} / ${KSLOK.peserta.length} pesilat dipadankan secara automatik.</b> Semak setiap baris; pilih sendiri jika salah atau kosong.</p>
+   <div style="max-height:40vh;overflow:auto"><table style="font-size:12px"><tr><th>UNDIAN</th><th>NAMA (SISTEM PEMARKAHAN)</th><th>PASUKAN</th><th>PADAN DENGAN (SISTEM KEJOHANAN)</th></tr>
+   ${susunUndian(KSLOK.peserta).map(x=>`<tr><td class="num">${esc(x.undian)}${x.ud?' <span class="badge b-ud">UD</span>':''}</td><td class="up"><b>${esc(x.nama)}</b></td><td class="up">${esc(x.pasukan)}</td>
+     <td><select class="ksP" data-pid="${x.id}" style="width:100%;padding:6px;${h[x.id]==null?'box-shadow:0 0 0 2px var(--bad)':''}"><option value="">— tidak dipadankan —</option>${K.peserta.map((q,i)=>`<option value="${i}" ${h[x.id]===i?'selected':''}>${esc(q.giliran)} · ${esc(q.pasukan)}${q.ahli&&q.ahli.length?' · '+esc(q.ahli.join(' / ')):''}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+   <button class="btn pri" style="width:100%;margin-top:10px" onclick="kejSambungSimpan()">🔗 SIMPAN SAMBUNGAN${KSLOK.sah?' & HANTAR KEPUTUSAN':''}</button>`;
+}
+async function kejSambungSimpan(){
+  const K=KEJSENI[+$('#ksKej').value],k=KSLOK;const peta={};let kosong=0;const guna={};let ganda=false;
+  document.querySelectorAll('.ksP').forEach(sel=>{const p=k.peserta.find(x=>x.id===sel.dataset.pid);if(sel.value===''){if(!p.ud)kosong++;return;}
+    if(guna[sel.value])ganda=true;guna[sel.value]=1;const q=K.peserta[+sel.value];peta[sel.dataset.pid]={g:String(q.giliran),p:q.pasukan||''};});
+  if(ganda)return toast('Ada pesilat Sistem Kejohanan dipilih dua kali. Betulkan dahulu.',true);
+  if(kosong&&!confirm(kosong+' pesilat belum dipadankan dan keputusannya mungkin tidak masuk. Teruskan?'))return;
+  try{await DB.update('pub/meta/senarai/'+k.id,{kej:K.katId,kejPeta:peta});}catch(e){return toast('Gagal: '+salahMsg(e),true);}
+  const m=(ST.meta.senarai||[]).find(x=>x.id===k.id);if(m){m.kej=K.katId;m.kejPeta=peta;}
+  if(k.sah){hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});toast('Disambungkan. Keputusan sedang dihantar ke Sistem Kejohanan...');}
+  else toast('Disambungkan. Keputusan akan dihantar automatik bila disahkan.');
+  kejSambungUI();
+}
 /* Hantar semua kategori yang sudah DISAHKAN ke Sistem Kejohanan sekaligus */
 async function kejHantarSemua(){
   if(!kejSimpanCfg())return;const box=$('#kjList');
@@ -815,17 +864,21 @@ async function kejHantarSemua(){
   let semua={};try{semua=await DB.get('pub/kat')||{};}catch(e){return toast('Gagal: '+salahMsg(e),true);}
   const L=(ST.meta.senarai||[]).map(x=>x.id).filter(id=>semua[id]).map(id=>normKat(JSON.parse(JSON.stringify(semua[id])),id));
   const sah=L.filter(k=>k.sah),dihantar=[],takSambung=[],belumSah=L.filter(k=>!k.sah);
-  sah.forEach(k=>{if(k.kej&&k.kej.katId){hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});dihantar.push(k);}else takSambung.push(k);});
+  sah.forEach(k=>{if(kejSambungan(k)){hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});dihantar.push(k);}else takSambung.push(k);});
   const li=(a,w)=>a.map(k=>`<li class="up" style="color:${w}">${esc(k.nama)}</li>`).join('');
   if(box)box.innerHTML=`<div class="neu-in" style="padding:12px 14px;font-size:13px">
     <b class="jok">🏟️ ${dihantar.length} keputusan sedang dihantar</b>${dihantar.length?`<ul style="margin:6px 0">${li(dihantar,'inherit')}</ul><p class="muted" style="margin:0">Mesej "masuk ke Sistem Kejohanan" akan keluar bagi setiap kategori. Jika internet putus, dicuba semula setiap 30 saat.</p>`:''}
-    ${takSambung.length?`<p style="color:var(--bad);font-weight:700;margin:10px 0 4px">⚠ ${takSambung.length} kategori disahkan TETAPI tidak disambungkan ke Sistem Kejohanan (dicipta sendiri, bukan dari 📥 SENARAI KATEGORI SENI). Markah perlu dimasukkan di Pusat Kawalan:</p><ul style="margin:0">${li(takSambung,'var(--bad)')}</ul>`:''}
+    ${takSambung.length?`<p style="color:var(--bad);font-weight:700;margin:10px 0 4px">⚠ ${takSambung.length} kategori disahkan TETAPI tidak disambungkan ke Sistem Kejohanan (dicipta sendiri). Tekan 🔗 SAMBUNG KATEGORI SEDIA ADA untuk sambungkannya:</p><ul style="margin:0">${li(takSambung,'var(--bad)')}</ul>`:''}
     ${belumSah.length?`<p class="muted" style="margin:10px 0 0">${belumSah.length} kategori belum disahkan (tidak dihantar).</p>`:''}</div>`;
   if(!box)toast(dihantar.length+' keputusan dihantar'+(takSambung.length?', '+takSambung.length+' tidak disambungkan':''),!!takSambung.length);
 }
+function kejSambungan(k){const m=((ST.meta&&ST.meta.senarai)||[]).find(x=>x.id===k.id)||{};
+  const katId=(k.kej&&k.kej.katId)||m.kej||'';return katId?{katId,peta:m.kejPeta||null}:null;}
 function hantarKej(k,p){
-  if(!k||!k.kej||!k.kej.katId||!kejCfg().pin)return;
-  const data=(p.keputusan||[]).map(r=>{const num=typeof r.kedudukan==='number';return{giliran:+r.undian,pasukan:r.pasukan||'',markah:num?(r.papar!=null&&r.papar!==''?+r.papar:r.jumlah):'',tempat:num?r.kedudukan:'',status:num?'':String(r.kedudukan||'')};});
+  const sb=k&&kejSambungan(k);if(!sb||!kejCfg().pin)return;k.kej={katId:sb.katId};
+  const pidU={};k.peserta.forEach(x=>{pidU[String(x.undian)+'|'+x.nama]=x.id;pidU['u'+x.undian]=pidU['u'+x.undian]||x.id;});
+  const data=(p.keputusan||[]).map(r=>{const num=typeof r.kedudukan==='number';const pid=pidU[String(r.undian)+'|'+r.nama]||pidU['u'+r.undian];
+    const pt=sb.peta&&pid&&sb.peta[pid];return{giliran:pt?+pt.g:+r.undian,pasukan:pt?pt.p:(r.pasukan||''),markah:num?(r.papar!=null&&r.papar!==''?+r.papar:r.jumlah):'',tempat:num?r.kedudukan:'',status:num?'':String(r.kedudukan||'')};});
   const g=kejGilir().filter(x=>x.katId!==k.kej.katId);g.push({katId:k.kej.katId,nama:k.nama,data});store('kejGilir',JSON.stringify(g));kejHantarGilir();
 }
 function hantarSemulaKej(){const k=ST.kat;if(!k||!k.sah)return;if(!kejCfg().pin){toast('Tetapkan PIN Ketua dahulu (🗂 DATA → Sistem Kejohanan).',true);return;}hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});toast('Menghantar ke Sistem Kejohanan...');}
