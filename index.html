@@ -296,6 +296,10 @@ function ubahKira(k,d,max){PIL[k]=Math.max(0,Math.min(max,(PIL[k]||0)+d));render
 const maksBorang=j=>BORANG[j].sek.reduce((t,s)=>t+s.item.reduce((u,it)=>u+(it.mak||0),0),0);
 const isPesaka=k=>BORANG[k.jenis]&&BORANG[k.jenis].format==='PESAKA';
 const skor=r=>r.papar!=null?r.papar:fx(r.jumlah);
+/* Penerangan ringkas cara jumlah dikira, cth "MEDIAN 71 − 5" */
+function caraKira(k,r){if(!r||!r.ada||r.ud)return '';const t=r.tolak?' − '+fx(r.tolak):'';
+  const asas=k.kaedah==='median'?'MEDIAN '+fx(r.median):k.kaedah==='purata'?'PURATA '+fx(r.purata):'JUMLAH '+fx(r.kasar);
+  return `<div class="muted" style="font-size:10px;font-weight:700;white-space:nowrap">${asas}${t}</div>`;}
 const senaraiTolak=k=>(BORANG[k.jenis]&&BORANG[k.jenis].tolak)||PENOLAKAN;
 const namaBorang=j=>BORANG[j]?(BORANG[j].format==='PESAKA'?'PESAKA · ':'KPM · ')+BORANG[j].nama:'';
 
@@ -746,7 +750,7 @@ async function kejImport(){
     if(!j){toast('Pilih BORANG untuk: '+x.sub,true);return;}}
   for(let i=0;i<KEJSENI.length;i++){const c=$('#kjC'+i);if(!c||!c.checked)continue;const x=KEJSENI[i],j=$('#kjJ'+i).value,B=BORANG[j];
     const acara=(B.acara||[]).find(a=>String(x.peringkat+' '+x.sub).toUpperCase().includes(String(a).toUpperCase()))||(B.acara||[''])[0];
-    const o={};x.peserta.forEach(p=>{o[uidBaru()]={undian:String(p.giliran),nama:(p.ahli&&p.ahli.length?p.ahli.join(' / '):p.pasukan),pasukan:p.pasukan,ud:false};});
+    const o={};x.peserta.forEach(p=>{o[uidBaru()]={undian:String(p.giliran),nama:(p.ahli&&p.ahli.length?p.ahli.map(a=>String(a).replace(/^\s*\d+[.)]\s*/,'')).join(' / '):p.pasukan),pasukan:p.pasukan,ud:false};});
     try{const id=await ciptaKatData({nama:(x.acara+' • '+x.sub).toUpperCase(),jenis:jenisSebenar(j,acara),acara,sasaran:masaLalai(j,acara),kaedah:B.kaedah||'jumlah',bilJuri:3,skala10:B.format==='PESAKA'},false,o);
       await DB.update('pub/kat/'+id,{kej:{katId:x.katId}});await DB.update('pub/meta/senarai/'+id,{kej:x.katId});n++;}
     catch(e){toast('Gagal '+x.sub+': '+salahMsg(e),true);}}
@@ -897,7 +901,7 @@ function liveHTML(k){
    <table><tr><th>UNDIAN</th><th>NAMA</th><th>PASUKAN</th>${thJ(nJ)}<th class="num">MASA</th><th class="num">TOLAK</th><th class="num">JUMLAH</th><th class="num">KED.</th><th></th></tr>
    ${urut.map(r=>`<tr class="${r.id===k.semasa?'cur':''} ${r.ud?'ud':''}"><td class="num big">${esc(r.undian)}</td><td class="up"><b>${esc(r.nama)}</b></td><td class="up">${esc(r.pasukan)}</td>
      ${tdJ(r)}<td class="num">${mmss(r.saat)}</td><td class="num">${r.tolak||''}</td>
-     <td class="num big">${r.ada?skor(r):'—'}</td><td class="num">${r.ud?'<span class="badge b-ud">'+(r.dq?'DQ':'UD')+'</span>':r.kedudukan?'<b>'+r.kedudukan+'</b>'+(r.seri?' <span class="badge b-gold">SERI</span>':''):''}</td>
+     <td class="num big">${r.ada?skor(r):'—'}${caraKira(k,r)}</td><td class="num">${r.ud?'<span class="badge b-ud">'+(r.dq?'DQ':'UD')+'</span>':r.kedudukan?'<b>'+r.kedudukan+'</b>'+(r.seri?' <span class="badge b-gold">SERI</span>':''):''}</td>
      <td>${kunci?'':r.ud?`<button class="btn sm" onclick="kp('ud',{id:'${r.id}',ud:false})">BATAL ${r.dq?'DQ':'UD'}</button>`:`<button class="btn sm" onclick="kp('semasa','${r.id}')">PILIH</button> <button class="btn sm" title="Ubah markah juri / masa" onclick="editMarkah('${r.id}',1)">✎</button>`}</td></tr>`).join('')}
    </table>${!k.peserta.length?'<p class="muted">Tiada peserta. Pergi ke tab SENARAI UNDIAN.</p>':''}</div>`;
 }
@@ -990,7 +994,7 @@ function keputusanHTML(k,m){
      ${k.sah?'':`<button class="btn ok" onclick="sahkan()">✔ SAHKAN KEPUTUSAN</button>`}</div>
    ${belum.length?`<p style="color:var(--warn);font-weight:700">⚠ ${belum.length} peserta belum lengkap markah juri: ${belum.map(r=>esc(r.undian)).join(', ')}</p>`:''}
    <table><tr><th class="num">KED.</th><th class="num">UNDIAN</th><th>NAMA</th><th>PASUKAN</th>${thJ(k.bilJuri||3)}<th class="num">${isPesaka(k)?'BHG. A':'WIRAGA/A'}</th><th></th><th class="num">MASA</th><th class="num">TOLAK</th><th class="num">JUMLAH</th></tr>
-   ${sah.map(r=>`<tr><td class="num big">${r.kedudukan}${r.seri?' <span class="badge b-gold">SERI*</span>':''}</td><td class="num">${esc(r.undian)}</td><td class="up"><b>${esc(r.nama)}</b></td><td class="up">${esc(r.pasukan)}</td>${tdJ(r)}<td class="num">${fx(r.wiraga)}</td><td><button class="btn sm" title="Cetak borang markah juri (untuk bantahan)" onclick="cetakBorang('${r.id}')">🖨 BORANG</button>${k.sah?'':` <button class="btn sm" title="Ubah markah juri / masa" onclick="editMarkah('${r.id}',1)">✎</button>`}</td><td class="num">${mmss(r.saat)}</td><td class="num">${r.tolak}</td><td class="num big">${skor(r)}${k.kaedah==='median'?`<div class="muted" style="font-size:11px;font-weight:600">MEDIAN ${fx(r.median)} · PURATA ${fx(r.purata)}</div>`:''}</td></tr>`).join('')}
+   ${sah.map(r=>`<tr><td class="num big">${r.kedudukan}${r.seri?' <span class="badge b-gold">SERI*</span>':''}</td><td class="num">${esc(r.undian)}</td><td class="up"><b>${esc(r.nama)}</b></td><td class="up">${esc(r.pasukan)}</td>${tdJ(r)}<td class="num">${fx(r.wiraga)}</td><td><button class="btn sm" title="Cetak borang markah juri (untuk bantahan)" onclick="cetakBorang('${r.id}')">🖨 BORANG</button>${k.sah?'':` <button class="btn sm" title="Ubah markah juri / masa" onclick="editMarkah('${r.id}',1)">✎</button>`}</td><td class="num">${mmss(r.saat)}</td><td class="num">${r.tolak}</td><td class="num big">${skor(r)}${k.kaedah==='median'?`<div class="muted" style="font-size:11px;font-weight:600">MEDIAN ${fx(r.median)}${r.tolak?' − '+fx(r.tolak):''} · PURATA ${fx(r.purata)}</div>`:caraKira(k,r)}</td></tr>`).join('')}
    ${ud.map(r=>`<tr class="ud"><td class="num"><span class="badge b-ud">${r.dq?'DQ':'UD'}</span></td><td class="num">${esc(r.undian)}</td><td class="up">${esc(r.nama)}</td><td class="up">${esc(r.pasukan)}</td><td colspan="${(k.bilJuri||3)+5}" class="muted">${r.dq?'DISKUALIFIKASI'+(r.dqSebab?' — '+esc(r.dqSebab):''):'UNDUR DIRI'}</td></tr>`).join('')}
    </table>
    <p class="muted" style="font-size:12px">Markah juri <s>bergaris</s> = dibuang (tertinggi/terendah). Butang 🖨 BORANG mencetak borang markah terperinci setiap juri untuk rujukan bantahan.</p>
