@@ -725,7 +725,7 @@ function kejSeniUI(){const c=kejCfg();
   modal(`<h2>🏟️ SISTEM KEJOHANAN</h2><p class="muted" style="margin-top:0;font-size:13px">Guna <b>PIN Ketua</b> yang sama seperti skrin Ketua Olahraga.</p>
    <label>URL Web App Sistem Kejohanan</label><input id="kjUrl" style="width:100%" value="${esc(c.url)}">
    <label>PIN Ketua</label><input id="kjPin" type="password" inputmode="numeric" style="width:100%" value="${esc(c.pin)}">
-   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" onclick="kejUji()">🔌 UJI SAMBUNGAN</button><button class="btn gold" onclick="kejSenarai()">📥 SENARAI KATEGORI SENI</button></div>
+   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" onclick="kejUji()">🔌 UJI SAMBUNGAN</button><button class="btn gold" onclick="kejSenarai()">📥 SENARAI KATEGORI SENI</button><button class="btn ok" onclick="kejHantarSemua()">🏟️ HANTAR SEMUA KEPUTUSAN DISAHKAN</button></div>
    <div id="kjList" style="margin-top:12px"></div>
    ${kejGilir().length?`<p style="color:var(--bad);font-size:13px">⏳ ${kejGilir().length} keputusan menunggu dihantar (cuba semula setiap 30 saat).</p>`:''}`);
   const d=$('#modal>div');if(d)d.style.width='min(860px,100%)';}
@@ -777,7 +777,7 @@ async function sahPukal(){
   const warna={sedia:'b-ok',sah:'b-gold',belum:'b-wait',dq:'b-ud',kosong:'b-wait'};
   modal(`<h2>✔ SAHKAN PUKAL</h2>
    <p class="muted" style="margin-top:0;font-size:13px">Tandakan kategori yang hendak disahkan. Hanya kategori <b>SEDIA</b> (semua markah lengkap, tiada cadangan DQ) boleh ditanda. Selepas disahkan: dikunci, disalin ke Google Sheet & dihantar ke Sistem Kejohanan (jika disambung).</p>
-   <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn sm" onclick="document.querySelectorAll('.pkC:not(:disabled)').forEach(c=>c.checked=true)">TANDA SEMUA SEDIA</button><button class="btn sm" onclick="document.querySelectorAll('.pkC').forEach(c=>c.checked=false)">KOSONGKAN</button><span class="grow"></span><b>${sedia} sedia</b></div>
+   <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn sm" onclick="document.querySelectorAll('.pkC:not(:disabled)').forEach(c=>c.checked=true)">TANDA SEMUA SEDIA</button><button class="btn sm" onclick="document.querySelectorAll('.pkC').forEach(c=>c.checked=false)">KOSONGKAN</button><button class="btn sm" onclick="kejSeniUI();setTimeout(kejHantarSemua,50)">🏟️ HANTAR SEMUA KE SISTEM KEJOHANAN</button><span class="grow"></span><b>${sedia} sedia</b></div>
    <div style="max-height:46vh;overflow:auto"><table style="font-size:13px"><tr><th></th><th>KATEGORI</th><th>BORANG · ACARA</th><th>STATUS</th><th></th></tr>
    ${PUKALSAH.map((x,i)=>`<tr id="pkR${i}"><td><input type="checkbox" class="pkC" data-i="${i}" ${x.st.s==='sedia'?'checked':'disabled'} style="width:20px;height:20px"></td>
      <td class="up"><b>${esc(x.k.nama)}</b><div class="muted" style="font-size:11px">${x.k.peserta.length} peserta</div></td><td style="font-size:12px">${esc(namaBorang(x.k.jenis))}<br>${esc(x.k.acara)}</td>
@@ -806,6 +806,22 @@ async function sahPukal2(){
     }catch(e){sel.innerHTML='<span class="jx" title="'+esc(salahMsg(e))+'">✗ GAGAL</span>';gagal++;}
   }
   b.textContent=ok+' DISAHKAN'+(gagal?' · '+gagal+' GAGAL':'');toast(ok+' kategori disahkan'+(gagal?', '+gagal+' gagal':''),!!gagal);
+}
+/* Hantar semua kategori yang sudah DISAHKAN ke Sistem Kejohanan sekaligus */
+async function kejHantarSemua(){
+  if(!kejSimpanCfg())return;const box=$('#kjList');
+  if(!kejCfg().pin){toast('Isi PIN Ketua dahulu, kemudian tekan UJI SAMBUNGAN.',true);if(box)box.innerHTML='<p style="color:var(--bad)">✘ PIN Ketua belum diisi.</p>';return;}
+  if(box)box.innerHTML='<p class="muted">Memuatkan kategori...</p>';
+  let semua={};try{semua=await DB.get('pub/kat')||{};}catch(e){return toast('Gagal: '+salahMsg(e),true);}
+  const L=(ST.meta.senarai||[]).map(x=>x.id).filter(id=>semua[id]).map(id=>normKat(JSON.parse(JSON.stringify(semua[id])),id));
+  const sah=L.filter(k=>k.sah),dihantar=[],takSambung=[],belumSah=L.filter(k=>!k.sah);
+  sah.forEach(k=>{if(k.kej&&k.kej.katId){hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});dihantar.push(k);}else takSambung.push(k);});
+  const li=(a,w)=>a.map(k=>`<li class="up" style="color:${w}">${esc(k.nama)}</li>`).join('');
+  if(box)box.innerHTML=`<div class="neu-in" style="padding:12px 14px;font-size:13px">
+    <b class="jok">🏟️ ${dihantar.length} keputusan sedang dihantar</b>${dihantar.length?`<ul style="margin:6px 0">${li(dihantar,'inherit')}</ul><p class="muted" style="margin:0">Mesej "masuk ke Sistem Kejohanan" akan keluar bagi setiap kategori. Jika internet putus, dicuba semula setiap 30 saat.</p>`:''}
+    ${takSambung.length?`<p style="color:var(--bad);font-weight:700;margin:10px 0 4px">⚠ ${takSambung.length} kategori disahkan TETAPI tidak disambungkan ke Sistem Kejohanan (dicipta sendiri, bukan dari 📥 SENARAI KATEGORI SENI). Markah perlu dimasukkan di Pusat Kawalan:</p><ul style="margin:0">${li(takSambung,'var(--bad)')}</ul>`:''}
+    ${belumSah.length?`<p class="muted" style="margin:10px 0 0">${belumSah.length} kategori belum disahkan (tidak dihantar).</p>`:''}</div>`;
+  if(!box)toast(dihantar.length+' keputusan dihantar'+(takSambung.length?', '+takSambung.length+' tidak disambungkan':''),!!takSambung.length);
 }
 function hantarKej(k,p){
   if(!k||!k.kej||!k.kej.katId||!kejCfg().pin)return;
