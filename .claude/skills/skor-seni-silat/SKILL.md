@@ -49,6 +49,8 @@ Laman: `https://cikguhisyam91.github.io/skorsensilat/` · Projek Firebase: `skor
 - **DQ**: butang juri hanya Regu & Tunggal, dengan sebab. Ia **cadangan**; sah hanya bila ≥ 2/3 juri DAN KP tekan SAHKAN. Ganda & Solo tiada DQ juri; KP ada butang DISKUALIFIKASI untuk PESAKA.
 - Keputusan Regu/Tunggal ada **rumusan kesalahan jurus** (post mortem jurulatih).
 
+**Sahkan:** satu kategori (tab Keputusan) atau **✔ SAHKAN PUKAL** (atas skrin KP): hanya kategori SEDIA (semua lengkap, tiada cadangan DQ) boleh ditanda; dibaca semula dari Firebase sebelum dikunci. Setiap pengesahan → `hantarSheet` + `hantarKej` (Sistem Kejohanan menerima markah skala 10 jika `skala10`, jika tidak markah asal).
+
 **Seri (semua format):** Bahagian A tertinggi → masa paling hampir sasaran → kurang penolakan.
 
 ## Aliran kerja perubahan

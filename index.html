@@ -519,7 +519,7 @@ function renderKP(dariPoll){
   <div class="neu topbar"><div class="logo">KP</div>
     <div class="grow"><h1 style="margin:0">KETUA PERTANDINGAN / DEWAN JURI</h1>
       <input data-keep="1" style="margin-top:6px;width:100%;max-width:520px;padding:7px 12px;font-size:13px" placeholder="NAMA KEJOHANAN (cth: KEJOHANAN SILAT SEKOLAH-SEKOLAH NEGERI 2026)" value="${esc(m.kejohanan||'')}" onchange="setMeta('kejohanan',this.value)"></div>
-    <button class="btn sm" onclick="pautan()">🔗 PAUTAN & POSTER QR</button><button class="btn sm" onclick="urusData()">🗂 DATA</button><button class="btn sm ${m.rehat?'gold':''}" onclick="togolRehat()">${m.rehat?'▶ SAMBUNG':'⏸ REHAT'}</button><button class="btn sm" onclick="tetapPin()">🔑 PIN</button><button class="btn sm" onclick="keluar()">⎋ KELUAR</button>${netBadge()}${temaBtn()}</div>
+    <button class="btn sm" onclick="pautan()">🔗 PAUTAN & POSTER QR</button><button class="btn sm ok" onclick="sahPukal()">✔ SAHKAN PUKAL</button><button class="btn sm" onclick="urusData()">🗂 DATA</button><button class="btn sm ${m.rehat?'gold':''}" onclick="togolRehat()">${m.rehat?'▶ SAMBUNG':'⏸ REHAT'}</button><button class="btn sm" onclick="tetapPin()">🔑 PIN</button><button class="btn sm" onclick="keluar()">⎋ KELUAR</button>${netBadge()}${temaBtn()}</div>
   <div class="grid2">
    <div>
     <div class="neu card"><h2>KATEGORI</h2>
@@ -757,9 +757,59 @@ async function kejImport(){
   tutupModal();toast(n+' kategori dicipta dari Sistem Kejohanan. Semak tetapan (masa/juri) setiap kategori.');
 }
 function kejGilir(){try{const g=JSON.parse(store('kejGilir')||'[]');return Array.isArray(g)?g:[];}catch(e){return[];}}
+/* ================= SAHKAN PUKAL ================= */
+let PUKALSAH=[];
+function statusSah(k){
+  if(k.sah)return{s:'sah',t:'✔ SUDAH DISAHKAN'};
+  if(!k.peserta.length)return{s:'kosong',t:'TIADA PESERTA'};
+  const {rows}=kira(k);
+  const dq=rows.filter(r=>r.jdq&&r.jdq.length&&!r.dq).length;if(dq)return{s:'dq',t:'⛔ '+dq+' CADANGAN DQ BELUM DIPUTUSKAN'};
+  const b=rows.filter(r=>!r.ud&&!r.lengkap);if(b.length)return{s:'belum',t:'⏳ '+b.length+' BELUM LENGKAP (UNDIAN '+b.map(r=>r.undian).join(', ')+')'};
+  if(!rows.some(r=>!r.ud))return{s:'kosong',t:'SEMUA UD / DQ'};
+  return{s:'sedia',t:'SEDIA DISAHKAN'};
+}
+async function sahPukal(){
+  modal('<h2>✔ SAHKAN PUKAL</h2><p class="muted">Memuatkan semua kategori...</p>');
+  let semua={};try{semua=await DB.get('pub/kat')||{};}catch(e){return toast('Gagal: '+salahMsg(e),true);}
+  const susun=(ST.meta.senarai||[]).map(x=>x.id).filter(id=>semua[id]);
+  PUKALSAH=susun.map(id=>{const k=normKat(JSON.parse(JSON.stringify(semua[id])),id);return{k,st:statusSah(k)};});
+  const sedia=PUKALSAH.filter(x=>x.st.s==='sedia').length;
+  const warna={sedia:'b-ok',sah:'b-gold',belum:'b-wait',dq:'b-ud',kosong:'b-wait'};
+  modal(`<h2>✔ SAHKAN PUKAL</h2>
+   <p class="muted" style="margin-top:0;font-size:13px">Tandakan kategori yang hendak disahkan. Hanya kategori <b>SEDIA</b> (semua markah lengkap, tiada cadangan DQ) boleh ditanda. Selepas disahkan: dikunci, disalin ke Google Sheet & dihantar ke Sistem Kejohanan (jika disambung).</p>
+   <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn sm" onclick="document.querySelectorAll('.pkC:not(:disabled)').forEach(c=>c.checked=true)">TANDA SEMUA SEDIA</button><button class="btn sm" onclick="document.querySelectorAll('.pkC').forEach(c=>c.checked=false)">KOSONGKAN</button><span class="grow"></span><b>${sedia} sedia</b></div>
+   <div style="max-height:46vh;overflow:auto"><table style="font-size:13px"><tr><th></th><th>KATEGORI</th><th>BORANG · ACARA</th><th>STATUS</th><th></th></tr>
+   ${PUKALSAH.map((x,i)=>`<tr id="pkR${i}"><td><input type="checkbox" class="pkC" data-i="${i}" ${x.st.s==='sedia'?'checked':'disabled'} style="width:20px;height:20px"></td>
+     <td class="up"><b>${esc(x.k.nama)}</b><div class="muted" style="font-size:11px">${x.k.peserta.length} peserta</div></td><td style="font-size:12px">${esc(namaBorang(x.k.jenis))}<br>${esc(x.k.acara)}</td>
+     <td><span class="badge ${warna[x.st.s]}">${esc(x.st.t)}</span></td><td id="pkS${i}"></td></tr>`).join('')}</table></div>
+   <div class="row" style="margin-top:12px"><div class="grow"><label>Nama Ketua Pertandingan</label><input id="pkKP" style="width:100%" value="${esc(store('namaKP')||'')}"></div>
+     <div class="grow"><label>Nama Dewan Juri</label><input id="pkDJ" style="width:100%" value="${esc(store('namaDJ')||'')}"></div></div>
+   <p style="color:var(--bad);font-weight:700;font-size:13px;margin:10px 0 0">Selepas disahkan, markah TIDAK BOLEH diubah lagi.</p>
+   <button class="btn ok" id="pkBtn" style="width:100%;margin-top:10px" onclick="sahPukal2()">✔ SAHKAN KATEGORI YANG DITANDA</button>`);
+  const d=$('#modal>div');if(d)d.style.width='min(900px,100%)';
+}
+async function sahPukal2(){
+  const oleh=$('#pkKP').value.trim(),dj=$('#pkDJ').value.trim();if(!oleh||!dj)return toast('Isi nama KP dan DJ.',true);
+  const pilih=[...document.querySelectorAll('.pkC:checked')].map(c=>+c.dataset.i);if(!pilih.length)return toast('Tiada kategori ditanda.',true);
+  if(!confirm('Sahkan '+pilih.length+' kategori? Markah tidak boleh diubah selepas ini.'))return;
+  store('namaKP',oleh);store('namaDJ',dj);
+  const b=$('#pkBtn');b.disabled=true;let ok=0,gagal=0;
+  for(const i of pilih){
+    const {k}=PUKALSAH[i];const sel=$('#pkS'+i);sel.innerHTML='<span class="muted">⏳</span>';b.textContent='MENGESAHKAN '+(ok+gagal+1)+' / '+pilih.length+'...';
+    try{
+      const kini=normKat(await DB.get('pub/kat/'+k.id),k.id);   /* baca semula: markah terkini */
+      if(statusSah(kini).s!=='sedia')throw new Error('status berubah: '+statusSah(kini).t);
+      const keputusan=barisKeputusan(kini);
+      await DB.update('pub/kat/'+k.id,{keputusan,sah:{oleh,dj,masa:Date.now()}});
+      const p={oleh,dj,keputusan};hantarSheet(kini,p);hantarKej(kini,p);
+      sel.innerHTML='<span class="jok">✔ DISAHKAN</span>';ok++;
+    }catch(e){sel.innerHTML='<span class="jx" title="'+esc(salahMsg(e))+'">✗ GAGAL</span>';gagal++;}
+  }
+  b.textContent=ok+' DISAHKAN'+(gagal?' · '+gagal+' GAGAL':'');toast(ok+' kategori disahkan'+(gagal?', '+gagal+' gagal':''),!!gagal);
+}
 function hantarKej(k,p){
   if(!k||!k.kej||!k.kej.katId||!kejCfg().pin)return;
-  const data=(p.keputusan||[]).map(r=>{const num=typeof r.kedudukan==='number';return{giliran:+r.undian,pasukan:r.pasukan||'',markah:num?r.jumlah:'',tempat:num?r.kedudukan:'',status:num?'':String(r.kedudukan||'')};});
+  const data=(p.keputusan||[]).map(r=>{const num=typeof r.kedudukan==='number';return{giliran:+r.undian,pasukan:r.pasukan||'',markah:num?(r.papar!=null&&r.papar!==''?+r.papar:r.jumlah):'',tempat:num?r.kedudukan:'',status:num?'':String(r.kedudukan||'')};});
   const g=kejGilir().filter(x=>x.katId!==k.kej.katId);g.push({katId:k.kej.katId,nama:k.nama,data});store('kejGilir',JSON.stringify(g));kejHantarGilir();
 }
 function hantarSemulaKej(){const k=ST.kat;if(!k||!k.sah)return;if(!kejCfg().pin){toast('Tetapkan PIN Ketua dahulu (🗂 DATA → Sistem Kejohanan).',true);return;}hantarKej(k,{keputusan:k.keputusan||barisKeputusan(k)});toast('Menghantar ke Sistem Kejohanan...');}
